@@ -1,0 +1,4 @@
+import {NextResponse} from 'next/server';
+import {createServerClient,type CookieOptions} from '@supabase/ssr';
+import {cookies} from 'next/headers';
+export async function GET(req:Request){const url=new URL(req.url),code=url.searchParams.get('code'),next=url.searchParams.get('next')==='/sifre-yenile'?'/sifre-yenile':'/giris';if(!code||!process.env.NEXT_PUBLIC_SUPABASE_URL||!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)return NextResponse.redirect(new URL('/giris',url.origin));const jar=await cookies();const s=createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{cookies:{getAll:()=>jar.getAll(),setAll:(values:{name:string;value:string;options:CookieOptions}[])=>values.forEach(({name,value,options})=>jar.set(name,value,options))}});const {error}=await s.auth.exchangeCodeForSession(code);return NextResponse.redirect(new URL(error?'/giris':next,url.origin));}

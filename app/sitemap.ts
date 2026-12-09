@@ -1,0 +1,3 @@
+import type {MetadataRoute} from 'next';
+import {createClient} from '@supabase/supabase-js';
+export default async function sitemap():Promise<MetadataRoute.Sitemap>{const base=process.env.NEXT_PUBLIC_SITE_URL||'http://localhost:3000';const routes=['','/projeler','/ekip','/basvuru'].map(path=>({url:base.replace(/\/$/,'')+path}));if(process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY){const s=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false}});const {data}=await s.from('projects').select('slug').eq('published',true);for(const row of data||[])routes.push({url:base.replace(/\/$/,'')+'/projeler/'+row.slug});}return routes;}
