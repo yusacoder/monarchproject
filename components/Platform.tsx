@@ -18,6 +18,8 @@ import {
   Heart,
   MessageCircle,
   LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
@@ -134,6 +136,8 @@ export default function Platform({ path }: { path: string[] }) {
     [message, setMessage] = useState(""),
     [loading, setLoading] = useState(configured),
     [menu, setMenu] = useState(false),
+    [mobileMenu, setMobileMenu] = useState(false),
+    [authReady, setAuthReady] = useState(!configured),
     [progress, setProgress] = useState<
       { episode_id: string; seconds: number; duration: number }[]
     >([]),
@@ -150,6 +154,8 @@ export default function Platform({ path }: { path: string[] }) {
         data: { user: u },
       } = await s.auth.getUser();
       setUser(u);
+      setAuthReady(true);
+      if (!u) setMenu(false);
       if (u) {
         const [a, b, c, d, n] = await Promise.all([
           s.from("profiles").select("*").eq("id", u.id).maybeSingle(),
@@ -178,9 +184,9 @@ export default function Platform({ path }: { path: string[] }) {
         setNotifications([]);
       }
     }
-    void session();
+    void session().catch(() => setAuthReady(true));
     const sub = s.auth.onAuthStateChange(() => {
-      setTimeout(() => void session(), 0);
+      setTimeout(() => void session().catch(() => setAuthReady(true)), 0);
     });
     void (async () => {
       const [p, e, h, c] = await Promise.all([
@@ -216,6 +222,20 @@ export default function Platform({ path }: { path: string[] }) {
     const t = setInterval(() => setSlide((i) => (i + 1) % slides.length), 7000);
     return () => clearInterval(t);
   }, [slides.length]);
+  useEffect(() => {
+    setMobileMenu(false);
+    setMenu(false);
+  }, [page, slug]);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenu(false);
+        setMenu(false);
+      }
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
   const active = slides[slide],
     activeP = projects.find((p) => p.id === active?.project_id),
     p = projects.find((x) => x.slug === slug),
@@ -296,7 +316,7 @@ export default function Platform({ path }: { path: string[] }) {
             >
               <Search />
             </button>
-            {user ? (
+            {authReady && (user ? (
               <>
                 <Link
                   className="iconbtn"
@@ -338,13 +358,93 @@ export default function Platform({ path }: { path: string[] }) {
                   <UserPlus />
                 </Link>
               </>
-            )}
+            ))}
+          </div>
+          <div className="mobile-navtools">
+            <button
+              className="iconbtn"
+              type="button"
+              aria-label="Ara"
+              onClick={() => {
+                setMobileMenu(false);
+                setSearch(true);
+              }}
+            >
+              <Search size={22} />
+            </button>
+            <button
+              className="iconbtn mobile-toggle"
+              type="button"
+              aria-label={mobileMenu ? "Menüyü kapat" : "Menüyü aç"}
+              aria-expanded={mobileMenu}
+              aria-controls="mobile-navigation"
+              onClick={() => setMobileMenu((open) => !open)}
+            >
+              {mobileMenu ? <X size={24} /> : <Menu size={24} />}
+            </button>
           </div>
         </nav>
-        {menu && (
-          <div className="nav actions">
+        {mobileMenu && (
+          <nav id="mobile-navigation" className="mobile-menu" aria-label="Mobil menü">
             {[
-              ["Profilim", "/profil/" + profile?.username],
+              [Home, "Ana sayfa", "/"],
+              [Clapperboard, "Projeler", "/projeler"],
+              [Users, "Ekip", "/ekip"],
+              [ClipboardList, "Başvuru yap", "/basvuru"],
+            ].map(([Icon, label, href]) => {
+              const I = Icon as typeof Home;
+              return (
+                <Link className="mobile-menu-link" key={String(href)}
+                  href={String(href)} onClick={() => setMobileMenu(false)}>
+                  <I size={19} /> {String(label)}
+                </Link>
+              );
+            })}
+            {authReady && (
+              <div className="mobile-account">
+                {user ? (
+                  <>
+                    <div className="mobile-profile">
+                      {profile?.avatar ? (
+                        <img className="avatar" src={profile.avatar} alt="" />
+                      ) : <UserCircle size={30} />}
+                      <strong>{profile?.display_name || profile?.username || "Hesabım"}</strong>
+                    </div>
+                    {[
+                      ...(profile?.username ? [["Profilim", "/profil/" + profile.username]] : []),
+                      ["Bildirimler", "/bildirimler"],
+                      ["Hesap ayarları", "/hesap"],
+                      ["Favorilerim", "/favoriler"],
+                      ["Başvurularım", "/basvurularim"],
+                      ["İzleme geçmişim", "/gecmis"],
+                      ...(staff ? [["Yönetim paneli", staff.owner ? "/owner" : "/admin"]] : []),
+                    ].map(([label, href]) => (
+                      <Link className="mobile-menu-link" key={href} href={href}
+                        onClick={() => setMobileMenu(false)}>{label}</Link>
+                    ))}
+                    <button className="mobile-menu-link mobile-logout" type="button"
+                      onClick={async () => {
+                        await db().auth.signOut();
+                        setMobileMenu(false);
+                        location.href = "/";
+                      }}><LogOut size={19} /> Çıkış yap</button>
+                  </>
+                ) : (
+                  <>
+                    <Link className="mobile-menu-link" href="/giris"
+                      onClick={() => setMobileMenu(false)}><LogIn size={19} /> Giriş yap</Link>
+                    <Link className="mobile-menu-link" href="/kayit"
+                      onClick={() => setMobileMenu(false)}><UserPlus size={19} /> Kayıt ol</Link>
+                  </>
+                )}
+              </div>
+            )}
+          </nav>
+        )}
+        {user && menu && (
+          <div className="nav actions desktop-profile-menu">
+            {[
+              ...(profile?.username ? [["Profilim", "/profil/" + profile.username]] : []),
               ["Hesap ayarları", "/hesap"],
               ["Favorilerim", "/favoriler"],
               ["Başvurularım", "/basvurularim"],
