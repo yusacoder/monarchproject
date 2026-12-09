@@ -1,40 +1,96 @@
-'use client';
-import {useEffect,useState,useRef,type FormEvent} from 'react';
-import {Crown,Home,Clapperboard,Users,ClipboardList,Search,LogIn,UserPlus,UserCircle,Bell,Play,ChevronLeft,ChevronRight,Film,Heart,MessageCircle,LogOut} from 'lucide-react';
-import type {User} from '@supabase/supabase-js';
-import Link from 'next/link';
-import {configured,db} from '../lib/db';
-import Admin from './Admin';
-import Player from './Player';
-type Project={id:string;slug:string;title:string;description:string;cover?:string;banner?:string;status:string;featured:boolean;original_title?:string;year?:number;category_id?:string};
-type Episode={id:string;project_id:string;season:number;number:number;title:string;description:string;thumbnail?:string;publish_at:string;duration?:number};
-type Slide={id:string;title:string;description:string;image?:string;project_id?:string};
-type Profile={id:string;username:string;display_name:string;bio:string;avatar?:string};
-type Question={id:string;category_id?:string;label:string;kind:string;options?:string[];required:boolean};
-type Category={id:string;name:string};
-const discord='https://monarch.eternalproduction.net/discord';
-const projectLink=(p:Project)=>'/projeler/'+p.slug;
-const episodeLink=(p:Project,e:Episode)=>'/izle/'+p.slug+'/sezon-'+e.season+'/bolum-'+e.number;
-function Cover({url}:{url?:string}){return <div className="poster">{url?<img src={url} alt="" loading="lazy"/>:<Film size={45} strokeWidth={1.2}/>}</div>}
-function ProjectCard({p}:{p:Project}){return <Link className="card projectcard" href={projectLink(p)}><Cover url={p.cover}/><div className="cardbody"><span className="badge">{p.status}</span><h3>{p.title}</h3><small className="muted">{p.original_title||'Monarch Dublaj'}</small></div></Link>}
-function Section({title,items}:{title:string;items:Project[]}){return <section className="section"><div className="sectionhead"><h2>{title}</h2><Link href="/projeler">Tümünü gör</Link></div>{items.length?<div className="grid">{items.map(p=><ProjectCard key={p.id} p={p}/>)}</div>:<div className="empty">Henüz yayınlanan proje bulunmuyor.</div>}</section>}
-export default function Platform({path}:{path:string[]}){
-const page=path[0]||'', slug=path[1];const [projects,setProjects]=useState<Project[]>([]),[episodes,setEpisodes]=useState<Episode[]>([]),[slides,setSlides]=useState<Slide[]>([]),[user,setUser]=useState<User|null>(null),[profile,setProfile]=useState<Profile|null>(null),[staff,setStaff]=useState<{owner:boolean}|null>(null),[categories,setCategories]=useState<Category[]>([]),[slide,setSlide]=useState(0),[search,setSearch]=useState(false),[query,setQuery]=useState(''),[filter,setFilter]=useState('Tümü'),[message,setMessage]=useState(''),[loading,setLoading]=useState(configured),[menu,setMenu]=useState(false),[progress,setProgress]=useState<{episode_id:string;seconds:number;duration:number}[]>([]),[favorites,setFavorites]=useState<string[]>([]),[notifications,setNotifications]=useState<{id:string;body:string;read:boolean}[]>([]);const touch=useRef(0);
-useEffect(()=>{if(!configured)return;const s=db();async function session(){const {data:{user:u}}=await s.auth.getUser();setUser(u);if(u){const [a,b,c,d,n]=await Promise.all([s.from('profiles').select('*').eq('id',u.id).maybeSingle(),s.from('staff').select('owner').eq('user_id',u.id).maybeSingle(),s.from('watch_progress').select('*').eq('user_id',u.id).order('updated_at',{ascending:false}),s.from('favorites').select('project_id').eq('user_id',u.id),s.from('notifications').select('id,body,read').order('created_at',{ascending:false})]);setProfile(a.data);setStaff(b.data);setProgress(c.data||[]);setFavorites((d.data||[]).map(x=>x.project_id));setNotifications(n.data||[]);}else{setProfile(null);setStaff(null);setProgress([]);setFavorites([]);setNotifications([]);}}void session();const sub=s.auth.onAuthStateChange(()=>{setTimeout(()=>void session(),0)});void(async()=>{const [p,e,h,c]=await Promise.all([s.from('projects').select('*').eq('published',true).order('created_at',{ascending:false}),
-useEffect(()=>{if(slides.length<2||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t=setInterval(()=>setSlide(i=>(i+1)%slides.length),7000);return()=>clearInterval(t);},[slides.length]);
-const active=slides[slide],activeP=projects.find(p=>p.id===active?.project_id),p=projects.find(x=>x.slug===slug),ep=episodes.find(e=>e.project_id===p?.id&&'sezon-'+e.season===path[2]&&'bolum-'+e.number===path[3]);const results=projects.filter(x=>(x.title+' '+x.original_title+' '+x.description+' '+(categories.find(c=>c.id===x.category_id)?.name||'')).toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')));
-async function favorite(id:string){if(!user){location.href='/giris';return;}const s=db();const exists=favorites.includes(id);const {error}=exists?await s.from('favorites').delete().eq('project_id',id).eq('user_id',user.id):await s.from('favorites').insert({project_id:id});if(error)setMessage(error.message);else setFavorites(old=>exists?old.filter(x=>x!==id):[...old,id]);}
-return <><header className="header"><nav className="nav"><Link className="brand" href="/"><span className="mark"><Crown/></span>Monarch <em>Dublaj</em></Link><div className="navtools">{[[Home,'Ana sayfa','/'],[Clapperboard,'Projeler','/projeler'],[Users,'Ekip','/ekip'],[ClipboardList,'Başvuru yap','/basvuru']].map(([Icon,label,href])=>{const I=Icon as typeof Home;return <Link className="iconbtn" key={String(label)} href={String(href)} title={String(label)} aria-label={String(label)}><I size={21}/></Link>})}<button className="iconbtn" title="Ara" aria-label="Ara" onClick={()=>setSearch(true)}><Search/></button>{user?<><Link className="iconbtn" href="/bildirimler" title="Bildirimler" aria-label="Bildirimler"><Bell/>{notifications.filter(n=>!n.read).length||''}</Link><button className="iconbtn" onClick={()=>setMenu(!menu)} aria-label="Profil menüsü">{profile?.avatar?<img className="avatar" src={profile.avatar} alt=""/>:<UserCircle/>}</button></>:<><Link className="iconbtn" href="/giris" t
-{page===''?<><section className="hero" style={active?.image?{'--hero':'url('+JSON.stringify(active.image)+')'} as React.CSSProperties:undefined} onTouchStart={e=>{touch.current=e.touches[0].clientX}} onTouchEnd={e=>{const diff=e.changedTouches[0].clientX-touch.current;if(slides.length&&Math.abs(diff)>50)setSlide(i=>(i+(diff<0?1:slides.length-1))%slides.length);}}><div><div className="eyebrow">MONARCH DUBLAJ • ORİJİNAL SESLER</div><h1>{active?.title||'Hikâyeler, bizim sesimizle.'}</h1><p>{active?.description||'Dublaj projelerimizi keşfet, yeni bölümleri izle ve seslendirme topluluğumuzun bir parçası ol.'}</p><div className="actions"><Link className="btn" href={activeP?projectLink(activeP):'/projeler'}><Play size={18}/>Projeleri keşfet</Link><Link className="btn secondary" href="/basvuru">Ekibe katıl</Link></div></div>{slides.length>1&&<div className="slider"><button aria-label="Önceki slayt" onClick={()=>setSlide(i=>(i+slides.length-1)%slides.length)}><ChevronLeft/></button><button aria
-</main><footer className="footer" style={{width:'100%',padding:'16px',margin:0,background:'#FFFFFF',borderTop:'1px solid #E5E5EF',display:'flex',alignItems:'center',justifyContent:'center',textAlign:'center',boxShadow:'none'}}><p style={{margin:0,padding:0,color:'#71717A',fontSize:'12px',fontWeight:400,lineHeight:1.5}}>© {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.</p></footer>{search&&<div className="modal" onClick={()=>setSearch(false)}><div className="panel" onClick={e=>e.stopPropagation()}><div className="sectionhead"><h2>Projeleri ara</h2><button className="btn secondary small" onClick={()=>setSearch(false)}>Kapat</button></div><input autoFocus value={query} placeholder="Proje adı veya kategori" onChange={e=>setQuery(e.target.value)}/>{results.slice(0,12).map(p=><Link className="record" key={p.id} href={projectLink(p)}>{p.title}</Link>)}{!results.length&&<p>Sonuç yok.</p>}</div></div>}</>;
+"use client";
+import { useEffect, useState, useRef, type FormEvent } from "react";
+import {
+  Crown,
+  Home,
+  Clapperboard,
+  Users,
+  ClipboardList,
+  Search,
+  LogIn,
+  UserPlus,
+  UserCircle,
+  Bell,
+  Play,
+  ChevronLeft,
+  ChevronRight,
+  Film,
+  Heart,
+  MessageCircle,
+  LogOut,
+} from "lucide-react";
+import type { User } from "@supabase/supabase-js";
+import Link from "next/link";
+import { configured, db } from "../lib/db";
+import Admin from "./Admin";
+import Player from "./Player";
+type Project = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  cover?: string;
+  banner?: string;
+  status: string;
+  featured: boolean;
+  original_title?: string;
+  year?: number;
+  category_id?: string;
+};
+type Episode = {
+  id: string;
+  project_id: string;
+  season: number;
+  number: number;
+  title: string;
+  description: string;
+  thumbnail?: string;
+  publish_at: string;
+  duration?: number;
+};
+type Slide = {
+  id: string;
+  title: string;
+  description: string;
+  image?: string;
+  project_id?: string;
+};
+type Profile = {
+  id: string;
+  username: string;
+  display_name: string;
+  bio: string;
+  avatar?: string;
+};
+type Question = {
+  id: string;
+  category_id?: string;
+  label: string;
+  kind: string;
+  options?: string[];
+  required: boolean;
+};
+type Category = { id: string; name: string };
+const discord = "https://monarch.eternalproduction.net/discord";
+const projectLink = (p: Project) => "/projeler/" + p.slug;
+const episodeLink = (p: Project, e: Episode) =>
+  "/izle/" + p.slug + "/sezon-" + e.season + "/bolum-" + e.number;
+function Cover({ url }: { url?: string }) {
+  return (
+    <div className="poster">
+      {url ? (
+        <img src={url} alt="" loading="lazy" />
+      ) : (
+        <Film size={45} strokeWidth={1.2} />
+      )}
+    </div>
+  );
 }
-function Auth({page}:{page:string}){const [msg,setMsg]=useState('');async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();try{const f=new FormData(e.currentTarget),email=String(f.get('email')),password=String(f.get('password')),s=db();if(page==='kayit'){if(password!==f.get('confirm'))throw Error('Şifreler eşleşmiyor.');const {error}=await s.auth.signUp({email,password,options:{data:{username:f.get('username'),display_name:f.get('display_name')},emailRedirectTo:location.origin+'/auth/callback'}});if(error)throw error;setMsg('E-posta doğrulama bağlantınızı kontrol edin.');}else if(page==='sifremi-unuttum'){const {error}=await s.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/auth/callback?next=/sifre-yenile'});if(error)throw error;setMsg('Hesap mevcutsa sıfırlama bağlantısı gönderildi.');}else if(page==='sifre-yenile'){const {error}=await s.auth.updateUser({password});if(error)throw error;setMsg('Şifre güncellendi.');}else{const {error}=await s.auth.signIn
-return <form className="panel form" onSubmit={submit}><h1>{page==='kayit'?'Kayıt ol':page==='giris'?'Giriş yap':'Şifre yenile'}</h1>{page==='kayit'&&<><label>Kullanıcı adı<input name="username" pattern="[a-zA-Z0-9_]{3,24}" required/></label><label>Görünen ad<input name="display_name" required maxLength={80}/></label></>}{page!=='sifre-yenile'&&<label>E-posta<input type="email" name="email" required/></label>}{page!=='sifremi-unuttum'&&<label>Şifre<input type="password" name="password" minLength={10} required/></label>}{page==='kayit'&&<><label>Şifre tekrarı<input type="password" name="confirm" required/></label><label><input type="checkbox" required/> Kayıt bilgilerimin platform hesabı için işlenmesini kabul ediyorum.</label></>}<button className="btn" disabled={!configured}>Devam et</button>{msg&&<p role="status">{msg}</p>}<Link href="/sifremi-unuttum">Şifremi unuttum</Link><Link href={page==='kayit'?'/giris':'/kayit'}>{page==='kayit'?'Zaten hesabım var':'Hesap oluştur'}</Link></form>
-function Application({user}:{user:User|null}){const [cats,setCats]=useState<Category[]>([]),[questions,setQuestions]=useState<Question[]>([]),[cat,setCat]=useState(''),[msg,setMsg]=useState('');useEffect(()=>{if(configured){void db().from('application_categories').select('id,name').eq('active',true).then(({data})=>setCats(data||[]));void db().from('application_questions').select('*').order('position').then(({data})=>setQuestions(data||[]));}},[]);const visible=questions.filter(q=>!q.category_id||q.category_id===cat);
-return <form className="panel form" onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const answers=visible.map(q=>({question:q.id,label:q.label,value:f.get(q.id)}));const {error}=await db().from('applications').insert({category_id:cat,answers});setMsg(error?.message||'Başvurunuz alındı. Başvurularım sayfasından takip edebilirsiniz.');}}><h1>Ekibe başvur</h1><p>Ekibimizdeki tüm roller için tecrübe gereklidir.</p>{!user?<Link className="btn" href="/giris">Başvuru için giriş yap</Link>:<><label>Rol seçin<select required value={cat} onChange={e=>setCat(e.target.value)}><option value="">Seçin</option>{cats.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{cat&&visible.map(q=><label key={q.id}>{q.label}{q.kind==='textarea'?<textarea name={q.id} required={q.required}/>:q.kind==='select'?<select name={q.id} required={q.required}><option value="">Seçin</option>{q.options?.map(x=><option key={x}>{x}</option>)}</select>:<input name={q.id} type
-function PersonalList({user,table,title}:{user:User|null;table:string;title:string}){const [rows,setRows]=useState<Record<string,unknown>[]>([]);useEffect(()=>{if(user)void db().from(table).select('*').eq('user_id',user.id).then(({data})=>setRows(data||[]));},[user,table]);return <><h1>{title}</h1>{!user?<Link href="/giris">Giriş yapın</Link>:rows.length?rows.map((r,i)=><div className="record" key={i}>{String(r.status)} <span>{String(r.created_at).slice(0,10)}</span></div>):<div className="empty">Henüz kayıt yok.</div>}</>}
-function Account({profile}:{profile:Profile|null}){const [msg,setMsg]=useState('');if(!profile)return <Link href="/giris">Giriş yapın</Link>;return <form className="form panel" onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const {error}=await db().from('profiles').update({username:f.get('username'),display_name:f.get('display_name'),bio:f.get('bio'),avatar:f.get('avatar')}).eq('id',profile.id);setMsg(error?.message||'Profil kaydedildi.');}}><h1>Hesap ayarları</h1><label>Kullanıcı adı<input name="username" defaultValue={profile.username} required/></label><label>Görünen ad<input name="display_name" defaultValue={profile.display_name} required/></label><label>Biyografi<textarea name="bio" defaultValue={profile.bio}/></label><label>Avatar URL<input type="url" name="avatar" defaultValue={profile.avatar}/></label><button className="btn">Kaydet</button><Link href="/sifremi-unuttum">Şifre değiştir</Link><button type="button" className="btn secondary" onClick={as
-function PublicProfile({username,user}:{username:string;user:User|null}){const [p,setP]=useState<Profile|null>(null),[msg,setMsg]=useState('');useEffect(()=>{if(configured)void db().from('profiles').select('*').eq('username',username).maybeSingle().then(({data})=>setP(data));},[username]);return p?<div className="panel">{p.avatar&&<img className="avatar" src={p.avatar} alt=""/>}<h1>{p.display_name}</h1><p>@{p.username}</p><p>{p.bio}</p>{user&&user.id!==p.id&&<button className="btn secondary" onClick={async()=>{const reason=prompt('Şikayet nedeniniz');if(reason){const {error}=await db().from('reports').insert({target:'profil:'+p.id,reason});setMsg(error?.message||'Şikayet alındı.');}}}>Şikayet et</button>}{msg}</div>:<div className="empty">Profil bulunamadı.</div>}
-function Team(){const [rows,setRows]=useState<{user_id:string;roles:string[];profiles:Profile}[]>([]);useEffect(()=>{if(configured)void db().from('team_members').select('user_id,roles,profiles(*)').order('position').then(({data})=>setRows((data||[]) as unknown as typeof rows));},[]);return <><h1>Monarch ekibi</h1><p>Her hikâyenin ardında bir ekip var.</p><div className="grid">{rows.map(r=><Link className="panel" key={r.user_id} href={'/profil/'+r.profiles.username}>{r.profiles.avatar?<img className="avatar" src={r.profiles.avatar} alt=""/>:<UserCircle size={42}/>}<h3>{r.profiles.display_name}</h3><p>{r.roles.join(' · ')}</p></Link>)}</div>{!rows.length&&<div className="empty">Henüz ekip üyesi yayınlanmadı.</div>}</>}
-function Watch({p,ep,user,episodes}:{p:Project;ep:Episode;user:User|null;episodes:Episode[]}){const [sources,setSources]=useState<{id:string;url:string;kind:string;label:string}[]>([]),[source,setSource]=useState(0),[comments,setComments]=useState<{id:string;body:string;spoiler:boolean;user_id:string}[]>([]),[msg,setMsg]=useState('');async function load(){const {data}=await db().from('comments').select('*').eq('episode_id',ep.id).order('created_at',{ascending:false});setComments(data||[]);}useEffect(()=>{if(configured){void db().from('video_sources').select('*').eq('episode_id',ep.id).then(({data})=>setSources(data||[]));void load();}},[ep.id]);const sorted=episodes.filter(e=>e.project_id===p.id).sort((a,b)=>a.season-b.season||a.number-b.number),index=sorted.findIndex(x=>x.id===ep.id);
-return <><Link href={projectLink(p)}>{p.title}</Link><h1>{ep.title}</h1><p>Sezon {ep.season} · Bölüm {ep.number}</p>{sources[source]?<Player url={sources[source].url} kind={sources[source].kind} episode={ep.id} user={user?.id}/>:<div className="empty">Video kaynağı bulunamadı.</div>}<div className="actions">{sources.map((s,i)=><button key={s.id} className={'btn small '+(i===source?'':'secondary')} onClick={()=>setSource(i)}>{s.label}</button>)}{sorted[index-1]&&<Link className="btn secondary" href={episodeLink(p,sorted[index-1])}>Önceki</Link>}{sorted[index+1]&&<Link className="btn secondary" href={episodeLink(p,sorted[index+1])}>Sonraki</Link>}<Link className="btn secondary" href={projectLink(p)}>Tüm bölümler</Link>{user&&<button className="btn secondary" onClick={async()=>{const reason=prompt('Video sorunu nedir?');if(reason){const {error}=await db().from('reports').insert({target:'video:'+ep.id,reason});setMsg(error?.message||'Bildirim gönderildi.');}}}>Sorun bildir</button>}</div><
+function ProjectCard({ p }: { p: Project }) {
+  return (
+    <Link className="card projectcard" href={projectLink(p)}>
+      <Cover url={p.cover} />
+      <div className="cardbody">
+        <span className="badge">{p.status}</span>
+        <h3>{p.title}</h3>
+        <small className="muted">{p.original_title || "Monarch Dublaj"}</small>
