@@ -362,17 +362,6 @@ export default function Platform({ path }: { path: string[] }) {
           </div>
           <div className="mobile-navtools">
             <button
-              className="iconbtn"
-              type="button"
-              aria-label="Ara"
-              onClick={() => {
-                setMobileMenu(false);
-                setSearch(true);
-              }}
-            >
-              <Search size={22} />
-            </button>
-            <button
               className="iconbtn mobile-toggle"
               type="button"
               aria-label={mobileMenu ? "Menüyü kapat" : "Menüyü aç"}
@@ -400,6 +389,16 @@ export default function Platform({ path }: { path: string[] }) {
                 </Link>
               );
             })}
+            <button
+              className="mobile-menu-link"
+              type="button"
+              onClick={() => {
+                setMobileMenu(false);
+                setSearch(true);
+              }}
+            >
+              <Search size={19} /> Ara
+            </button>
             {authReady && (
               <div className="mobile-account">
                 {user ? (
