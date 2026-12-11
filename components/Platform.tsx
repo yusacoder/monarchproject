@@ -12,6 +12,8 @@ import {
   UserCircle,
   Bell,
   Play,
+  Pause,
+  Info,
   ChevronLeft,
   ChevronRight,
   Film,
@@ -100,12 +102,34 @@ function ProjectCard({ p }: { p: Project }) {
     </Link>
   );
 }
+function EpisodeCard({ p, e, watched }: {
+  p: Project;
+  e: Episode;
+  watched?: { seconds: number; duration: number };
+}) {
+  const image = e.thumbnail || p.banner || p.cover;
+  return (
+    <Link className="card episode-card" href={episodeLink(p, e)}>
+      <div className="episode-art">
+        {image ? <img src={image} alt="" loading="lazy" /> : <Film size={32} />}
+        <span className="episode-play"><Play size={17} fill="currentColor" /></span>
+      </div>
+      <div className="episode-info">
+        <h3>{p.title}</h3>
+        <p>Sezon {e.season} · Bölüm {e.number}{e.title ? " · " + e.title : ""}</p>
+        {watched && watched.duration > 0 && (
+          <progress aria-label="İzleme ilerlemesi" max={watched.duration} value={watched.seconds} />
+        )}
+      </div>
+    </Link>
+  );
+}
 function Section({ title, items }: { title: string; items: Project[] }) {
   return (
     <section className="section">
       <div className="sectionhead">
         <h2>{title}</h2>
-        <Link href="/projeler">Tümünü gör</Link>
+        <Link href="/projeler">Tümünü gör <ChevronRight size={15} /></Link>
       </div>
       {items.length ? (
         <div className="grid">
@@ -130,6 +154,7 @@ export default function Platform({ path }: { path: string[] }) {
     [staff, setStaff] = useState<{ owner: boolean } | null>(null),
     [categories, setCategories] = useState<Category[]>([]),
     [slide, setSlide] = useState(0),
+    [heroPaused, setHeroPaused] = useState(false),
     [search, setSearch] = useState(false),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("Tümü"),
@@ -145,7 +170,7 @@ export default function Platform({ path }: { path: string[] }) {
     [notifications, setNotifications] = useState<
       { id: string; body: string; read: boolean }[]
     >([]);
-  const touch = useRef(0);
+  const touch = useRef({ x: 0, y: 0 });
   useEffect(() => {
     if (!configured) return;
     const s = db();
@@ -215,28 +240,30 @@ export default function Platform({ path }: { path: string[] }) {
   }, []);
   useEffect(() => {
     if (
-      slides.length < 2 ||
+      page !== "" || heroPaused || slides.length < 2 ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    const t = setInterval(() => setSlide((i) => (i + 1) % slides.length), 7000);
-    return () => clearInterval(t);
-  }, [slides.length]);
+    const t = setTimeout(() => setSlide((i) => (i + 1) % slides.length), 7000);
+    return () => clearTimeout(t);
+  }, [page, heroPaused, slide, slides.length]);
   useEffect(() => {
     setMobileMenu(false);
     setMenu(false);
+    setSearch(false);
   }, [page, slug]);
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileMenu(false);
         setMenu(false);
+        setSearch(false);
       }
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  const active = slides[slide],
+  const active = slides[slide] || slides[0],
     activeP = projects.find((p) => p.id === active?.project_id),
     p = projects.find((x) => x.slug === slug),
     ep = episodes.find(
@@ -245,6 +272,17 @@ export default function Platform({ path }: { path: string[] }) {
         "sezon-" + e.season === path[2] &&
         "bolum-" + e.number === path[3],
     );
+  const heroEpisode = activeP && episodes
+    .filter((e) => e.project_id === activeP.id)
+    .sort((a, b) => a.season - b.season || a.number - b.number)[0];
+  const heroImage = active?.image || activeP?.banner || activeP?.cover;
+  const continueWatching = progress.flatMap((x) => {
+    if (x.duration <= 0 || x.seconds >= x.duration - 10) return [];
+    const e = episodes.find((item) => item.id === x.episode_id);
+    const project = projects.find((item) => item.id === e?.project_id);
+    return e && project ? [{ e, p: project, watched: x }] : [];
+  });
+  const unreadCount = notifications.filter((n) => !n.read).length;
   const results = projects.filter((x) =>
     (
       x.title +
@@ -303,6 +341,7 @@ export default function Platform({ path }: { path: string[] }) {
                   href={String(href)}
                   title={String(label)}
                   aria-label={String(label)}
+                  aria-current={String(href) === (page ? "/" + page : "/") ? "page" : undefined}
                 >
                   <I size={21} />
                 </Link>
@@ -325,12 +364,13 @@ export default function Platform({ path }: { path: string[] }) {
                   aria-label="Bildirimler"
                 >
                   <Bell />
-                  {notifications.filter((n) => !n.read).length || ""}
+                  {unreadCount > 0 && <span className="nav-count">{unreadCount > 99 ? "99+" : unreadCount}</span>}
                 </Link>
                 <button
                   className="iconbtn"
                   onClick={() => setMenu(!menu)}
                   aria-label="Profil menüsü"
+                  aria-expanded={menu}
                 >
                   {profile?.avatar ? (
                     <img className="avatar" src={profile.avatar} alt="" />
@@ -469,7 +509,7 @@ export default function Platform({ path }: { path: string[] }) {
           </div>
         )}
       </header>
-      <main className="container">
+      <main className={"container" + (page === "" ? " home-container" : "")}>
         {!configured && (
           <div className="notice">
             Platform henüz veritabanına bağlanmadı. İçerikleri ve hesapları
@@ -481,85 +521,95 @@ export default function Platform({ path }: { path: string[] }) {
           <>
             <section
               className="hero"
-              style={
-                active?.image
-                  ? ({
-                      "--hero": "url(" + JSON.stringify(active.image) + ")",
-                    } as React.CSSProperties)
-                  : undefined
-              }
+              aria-label="Öne çıkan projeler"
               onTouchStart={(e) => {
-                touch.current = e.touches[0].clientX;
+                touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
               }}
               onTouchEnd={(e) => {
-                const diff = e.changedTouches[0].clientX - touch.current;
-                if (slides.length && Math.abs(diff) > 50)
-                  setSlide(
-                    (i) =>
-                      (i + (diff < 0 ? 1 : slides.length - 1)) % slides.length,
-                  );
+                const dx = e.changedTouches[0].clientX - touch.current.x;
+                const dy = e.changedTouches[0].clientY - touch.current.y;
+                if (slides.length > 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy))
+                  setSlide((i) => (i + (dx < 0 ? 1 : slides.length - 1)) % slides.length);
               }}
             >
-              <div>
-                <div className="eyebrow">MONARCH DUBLAJ • ORİJİNAL SESLER</div>
-                <h1>{active?.title || "Hikâyeler, bizim sesimizle."}</h1>
+              <div key={active?.id || "default"} className="hero-art" aria-hidden="true">
+                {heroImage && <img src={heroImage} alt="" fetchPriority="high" />}
+              </div>
+              <div key={"copy-" + (active?.id || "default")} className="hero-copy">
+                <div className="eyebrow">{active ? "Öne çıkan proje" : "Monarch Dublaj · Orijinal sesler"}</div>
+                <h1>{active?.title || activeP?.title || "Hikâyeler, bizim sesimizle."}</h1>
+                {activeP && (
+                  <div className="hero-meta">
+                    <span className="badge">Türkçe Dublaj</span>
+                    {activeP.year && <span>{activeP.year}</span>}
+                    {categories.find((c) => c.id === activeP.category_id)?.name && (
+                      <span>{categories.find((c) => c.id === activeP.category_id)?.name}</span>
+                    )}
+                    <span>{activeP.status}</span>
+                  </div>
+                )}
                 <p>
-                  {active?.description ||
+                  {active?.description || activeP?.description ||
                     "Dublaj projelerimizi keşfet, yeni bölümleri izle ve seslendirme topluluğumuzun bir parçası ol."}
                 </p>
                 <div className="actions">
                   <Link
                     className="btn"
-                    href={activeP ? projectLink(activeP) : "/projeler"}
+                    href={activeP && heroEpisode ? episodeLink(activeP, heroEpisode) : activeP ? projectLink(activeP) : "/projeler"}
                   >
-                    <Play size={18} />
-                    Projeleri keşfet
+                    <Play size={17} fill="currentColor" />
+                    {activeP && heroEpisode ? "Şimdi izle" : activeP ? "Projeyi keşfet" : "Projeleri keşfet"}
                   </Link>
-                  <Link className="btn secondary" href="/basvuru">
-                    Ekibe katıl
+                  <Link className="btn secondary" href={activeP ? projectLink(activeP) : "/basvuru"}>
+                    <Info size={18} />
+                    {activeP ? "Detaylar" : "Ekibe katıl"}
                   </Link>
                 </div>
               </div>
               {slides.length > 1 && (
-                <div className="slider">
-                  <button
-                    aria-label="Önceki slayt"
-                    onClick={() =>
-                      setSlide((i) => (i + slides.length - 1) % slides.length)
-                    }
-                  >
-                    <ChevronLeft />
-                  </button>
-                  <button
-                    aria-label="Sonraki slayt"
-                    onClick={() => setSlide((i) => (i + 1) % slides.length)}
-                  >
-                    <ChevronRight />
-                  </button>
+                <div className="hero-bottom">
+                  <div className="hero-dots" aria-label="Slayt seçimi">
+                    {slides.map((item, i) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className="hero-dot"
+                        aria-label={`Slayt ${i + 1}: ${item.title}`}
+                        aria-current={active?.id === item.id ? "true" : undefined}
+                        onClick={() => setSlide(i)}
+                      />
+                    ))}
+                  </div>
+                  <div className="slider">
+                    <button
+                      type="button"
+                      aria-label="Önceki slayt"
+                      onClick={() => setSlide((i) => (i + slides.length - 1) % slides.length)}
+                    ><ChevronLeft /></button>
+                    <button
+                      type="button"
+                      aria-label={heroPaused ? "Otomatik geçişi başlat" : "Otomatik geçişi duraklat"}
+                      onClick={() => setHeroPaused((paused) => !paused)}
+                    >{heroPaused ? <Play /> : <Pause />}</button>
+                    <button
+                      type="button"
+                      aria-label="Sonraki slayt"
+                      onClick={() => setSlide((i) => (i + 1) % slides.length)}
+                    ><ChevronRight /></button>
+                  </div>
                 </div>
               )}
             </section>
-            {user && progress.length > 0 && (
+            {user && continueWatching.length > 0 && (
               <section className="section">
-                <h2>Kaldığın yerden devam et</h2>
-                <div className="grid">
-                  {progress
-                    .filter((x) => x.seconds < x.duration - 10)
-                    .map((x) => {
-                      const e = episodes.find((e) => e.id === x.episode_id),
-                        p = projects.find((p) => p.id === e?.project_id);
-                      return e && p ? (
-                        <Link
-                          className="card"
-                          key={e.id}
-                          href={episodeLink(p, e)}
-                        >
-                          <h3>{p.title}</h3>
-                          <p>{e.number}. Bölüm</p>
-                          <progress max={x.duration} value={x.seconds} />
-                        </Link>
-                      ) : null;
-                    })}
+                <div className="sectionhead">
+                  <h2>Kaldığın yerden devam et</h2>
+                  <Link href="/gecmis">Geçmişim <ChevronRight size={15} /></Link>
+                </div>
+                <div className="episode-grid">
+                  {continueWatching.map(({ p, e, watched }) => (
+                    <EpisodeCard key={e.id} p={p} e={e} watched={watched} />
+                  ))}
                 </div>
               </section>
             )}
@@ -572,25 +622,14 @@ export default function Platform({ path }: { path: string[] }) {
               items={projects.filter((p) => p.featured)}
             />
             <section className="section">
-              <h2>Son eklenen bölümler</h2>
-              <div className="grid">
+              <div className="sectionhead">
+                <h2>Son eklenen bölümler</h2>
+                <Link href="/projeler">Tüm projeler <ChevronRight size={15} /></Link>
+              </div>
+              <div className="episode-grid">
                 {episodes.slice(0, 10).map((e) => {
                   const p = projects.find((p) => p.id === e.project_id);
-                  return (
-                    p && (
-                      <Link
-                        key={e.id}
-                        className="card"
-                        href={episodeLink(p, e)}
-                      >
-                        <Play />
-                        <h3>{p.title}</h3>
-                        <p>
-                          {e.number}. Bölüm · {e.title}
-                        </p>
-                      </Link>
-                    )
-                  );
+                  return p ? <EpisodeCard key={e.id} p={p} e={e} /> : null;
                 })}
               </div>
               {!episodes.length && (
@@ -780,33 +819,20 @@ export default function Platform({ path }: { path: string[] }) {
           </div>
         )}
       </main>
-      <footer
-        className="footer"
-        style={{
-          width: "100%",
-          padding: "16px",
-          margin: 0,
-          background: "#FFFFFF",
-          borderTop: "1px solid #E5E5EF",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          textAlign: "center",
-          boxShadow: "none",
-        }}
-      >
-        <p
-          style={{
-            margin: 0,
-            padding: 0,
-            color: "#71717A",
-            fontSize: "12px",
-            fontWeight: 400,
-            lineHeight: 1.5,
-          }}
-        >
-          © {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.
-        </p>
+      <footer className="footer">
+        <div className="footer-inner">
+          <Link className="brand" href="/">
+            <span className="mark"><Crown /></span>
+            Monarch <em>Dublaj</em>
+          </Link>
+          <nav className="footer-links" aria-label="Alt menü">
+            <Link href="/projeler">Projeler</Link>
+            <Link href="/ekip">Ekibimiz</Link>
+            <Link href="/basvuru">Başvuru</Link>
+            <Link href={discord}>Discord</Link>
+          </nav>
+          <p>© {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.</p>
+        </div>
       </footer>
       {search && (
         <div className="modal" onClick={() => setSearch(false)}>
@@ -827,7 +853,7 @@ export default function Platform({ path }: { path: string[] }) {
               onChange={(e) => setQuery(e.target.value)}
             />
             {results.slice(0, 12).map((p) => (
-              <Link className="record" key={p.id} href={projectLink(p)}>
+              <Link className="record" key={p.id} href={projectLink(p)} onClick={() => setSearch(false)}>
                 {p.title}
               </Link>
             ))}
