@@ -821,17 +821,57 @@ export default function Platform({ path }: { path: string[] }) {
       </main>
       <footer className="footer">
         <div className="footer-inner">
-          <Link className="brand" href="/">
-            <span className="mark"><Crown /></span>
-            Monarch <em>Dublaj</em>
-          </Link>
-          <nav className="footer-links" aria-label="Alt menü">
-            <Link href="/projeler">Projeler</Link>
-            <Link href="/ekip">Ekibimiz</Link>
-            <Link href="/basvuru">Başvuru</Link>
-            <Link href={discord}>Discord</Link>
+          <div className="footer-brand">
+            <Link className="brand" href="/">
+              <span className="mark"><Crown /></span>
+              Monarch <em>Dublaj</em>
+            </Link>
+            <p className="footer-description">
+              Anime hikâyelerini Türkçe seslendirmeyle buluşturan bağımsız dublaj topluluğu.
+              Yeni projelerimizi keşfet, ekibimizle tanış.
+            </p>
+            <Link className="footer-channel" href={discord}>
+              <MessageCircle size={19} /> Discord topluluğumuz
+            </Link>
+          </div>
+          <nav className="footer-column" aria-label="Keşfet">
+            <h3>Keşfet</h3>
+            <div className="footer-links">
+              <Link href="/">Ana sayfa</Link>
+              <Link href="/projeler">Tüm projeler</Link>
+              <button type="button" className="footer-search" onClick={() => setSearch(true)}>Proje ara</button>
+            </div>
           </nav>
-          <p>© {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.</p>
+          <nav className="footer-column" aria-label="Monarch Dublaj">
+            <h3>Topluluk</h3>
+            <div className="footer-links">
+              <Link href="/ekip">Ekibimiz</Link>
+              <Link href="/basvuru">Ekibe katıl</Link>
+              <Link href={discord}>Discord sunucusu</Link>
+            </div>
+          </nav>
+          <nav className="footer-column" aria-label="Hesap">
+            <h3>Hesabım</h3>
+            <div className="footer-links">
+              {authReady && (user ? (
+                <>
+                  <Link href="/hesap">Hesap ayarları</Link>
+                  <Link href="/favoriler">Favorilerim</Link>
+                  <Link href="/gecmis">İzleme geçmişim</Link>
+                  <Link href="/basvurularim">Başvurularım</Link>
+                </>
+              ) : (
+                <>
+                  <Link href="/giris">Giriş yap</Link>
+                  <Link href="/kayit">Kayıt ol</Link>
+                </>
+              ))}
+            </div>
+          </nav>
+          <div className="footer-bottom">
+            <p>© {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.</p>
+            <Link href="/">Monarch Dublaj</Link>
+          </div>
         </div>
       </footer>
       {search && (
