@@ -870,7 +870,6 @@ export default function Platform({ path }: { path: string[] }) {
           </nav>
           <div className="footer-bottom">
             <p>© {new Date().getFullYear()} Monarch Dublaj. Tüm hakları saklıdır.</p>
-            <Link href="/">Monarch Dublaj</Link>
           </div>
         </div>
       </footer>
